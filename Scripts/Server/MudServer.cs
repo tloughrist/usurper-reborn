@@ -795,6 +795,17 @@ public class MudServer
                 // Handle registration
                 if (isRegistration && password != null)
                 {
+                    // An AUTH line can't be asked for an invite code, so it can only register while registration is open.
+                    var (headerRegMode, _) = RegistrationCode.Current();
+                    if (headerRegMode != RegistrationCode.Mode.Open)
+                    {
+                        RecordFailedLogin(effectiveIp);
+                        Console.Error.WriteLine($"[MUD] Registration refused for '{username}' over AUTH: {headerRegMode}");
+                        string refusal = Loc.Get(headerRegMode == RegistrationCode.Mode.Closed ? "auth.err_reg_closed" : "auth.err_reg_code_menu");
+                        await WriteLineAsync(stream, LoginTokenProtocol.ErrLine(refusal));
+                        client.Close();
+                        return;
+                    }
                     var (regSuccess, regMessage) = await sqlBackend.RegisterPlayer(username, password, effectiveIp);
                     if (!regSuccess)
                     {
@@ -1059,6 +1070,37 @@ public class MudServer
             }
             else if (choice == "R")
             {
+                // --registration-code-file: closed, or ask for the invite code before anything else.
+                var (regMode, regCode) = RegistrationCode.Current();
+                if (regMode == RegistrationCode.Mode.Closed)
+                {
+                    await WriteAnsiAsync(stream, isPlainText ? $"{L("auth.err_reg_closed")}\r\n\r\n"
+                        : $"\r\n\u001b[1;31m  {L("auth.err_reg_closed")}\u001b[0m\r\n\r\n", isCp437);
+                    continue;
+                }
+                if (regMode == RegistrationCode.Mode.CodeRequired)
+                {
+                    if (IsLoginThrottled(effectiveIp, out int codeWait))
+                    {
+                        Console.Error.WriteLine($"[MUD] SECURITY: throttled registration from {effectiveIp} ({codeWait}s remaining)");
+                        string codeThrottleMsg = L("auth.err_throttled", codeWait);
+                        await WriteAnsiAsync(stream, isPlainText ? $"{L("auth.err_prefix", codeThrottleMsg)}\r\n\r\n"
+                            : $"\r\n\u001b[1;31m  {codeThrottleMsg}\u001b[0m\r\n\r\n", isCp437);
+                        break; // end the attempt loop; connection closes below
+                    }
+                    await WriteAnsiAsync(stream, isPlainText ? $"{L("auth.reg_code")} "
+                        : $"\r\n\u001b[1;32m  {L("auth.reg_code")} \u001b[0m", isCp437);
+                    var typedCode = await ReadLineAsync(stream, ct, echo: echoInput, maskChar: '*');
+                    if (!RegistrationCode.Matches(regCode!, typedCode))
+                    {
+                        RecordFailedLogin(effectiveIp);
+                        Console.Error.WriteLine($"[MUD] SECURITY: wrong registration code from {effectiveIp}");
+                        await WriteAnsiAsync(stream, isPlainText ? $"{L("auth.err_reg_code")}\r\n\r\n"
+                            : $"\r\n\u001b[1;31m  {L("auth.err_reg_code")}\u001b[0m\r\n\r\n", isCp437);
+                        continue;
+                    }
+                    if (!isPlainText) await WriteAnsiAsync(stream, "\r\n", isCp437);
+                }
                 if (isPlainText)
                 {
                     await WriteAnsiAsync(stream, $"{L("auth.reg_username")} ", isCp437);

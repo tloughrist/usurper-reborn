@@ -413,6 +413,13 @@ namespace UsurperRemake.BBS
                     _autoProvision = true;
                     Console.Error.WriteLine("[MUD] Auto-provision enabled — trusted auth will auto-create accounts");
                 }
+                // --registration-code-file <path>: new accounts need the code in this file (empty or missing file: registration closed)
+                else if (arg == "--registration-code-file" && i + 1 < args.Length)
+                {
+                    UsurperRemake.Server.RegistrationCode.FilePath = args[i + 1];
+                    i++;
+                    Console.Error.WriteLine($"[MUD] Registration requires the code in {UsurperRemake.Server.RegistrationCode.FilePath}");
+                }
                 // --allow-trusted-auth accepts the password-free AUTH form, from a loopback peer only (1.3.11; off by default)
                 else if (arg == "--allow-trusted-auth")
                 {
