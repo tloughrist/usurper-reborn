@@ -435,6 +435,21 @@ const ALLOWED_ORIGINS = [
   'file://',            // Electron desktop client
   'app://',             // Electron custom protocol
 ];
+// A self-hosted server's own address: SITE_URL (the public address of the website,
+// also used in account mail) is allowed too, so browsers on that site can play.
+(function allowSiteUrlOrigin() {
+  const site = (process.env.SITE_URL || '').trim();
+  if (!site) return;
+  try {
+    const u = new URL(site);
+    if ((u.protocol === 'https:' || u.protocol === 'http:') && u.hostname) {
+      ALLOWED_ORIGINS.push(u.origin);
+      console.log(`[usurper-web] Allowing browser origin from SITE_URL: ${u.origin}`);
+    }
+  } catch {
+    console.warn('[usurper-web] SITE_URL is not a URL; browser origin not added');
+  }
+})();
 
 // Exact scheme+host origin match. Browsers send an absolute Origin; we parse it
 // and compare against the allowlist parsed the same way, so a suffix like
