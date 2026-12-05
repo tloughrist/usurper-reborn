@@ -955,6 +955,9 @@ public class MudServer
         if (langCodes.Count == 0) langCodes.Add("en");
         string L(string key, params object[] args) => UsurperRemake.Systems.Loc.GetIn(authLang, key, args);
         bool loginFailed = false; // 1.3.4: the forgot password choice appears after a failed login
+        // Clear the screen for the first menu and after a language change only: a redraw after
+        // an error (a failed login, a refused registration) must leave the error readable above it.
+        bool clearScreen = true;
 
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++)
         {
@@ -984,7 +987,8 @@ public class MudServer
             else
             {
                 // v1.2.5: the box is 79 columns wide (it was 80); AuthBoxRows, shared with the SSH relay.
-                await WriteAnsiAsync(stream, "\u001b[2J\u001b[H", isCp437); // Clear screen
+                if (clearScreen) await WriteAnsiAsync(stream, "\u001b[2J\u001b[H", isCp437); // Clear screen
+                clearScreen = false;
                 var entries = new List<(string, string, string)> { (AuthMenuColor, "L", L("auth.login")), (AuthMenuColor, "R", L("auth.register")) };
                 if (offerForgot) entries.Add((AuthMenuColor, "F", L("auth.forgot")));
                 entries.Add((AuthMenuColor, "G", $"{L("auth.language")} ({langName})"));
@@ -1011,6 +1015,7 @@ public class MudServer
                 int idx = langCodes.IndexOf(authLang);
                 authLang = langCodes[(idx + 1) % langCodes.Count];
                 attempt--;
+                clearScreen = true;
                 continue;
             }
 
